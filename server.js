@@ -38,4 +38,54 @@ app.post("/register", async (req, res) => {
     res.status(201).json({ message: "user registered" });
 });
 
+// login endpoint
+app.post("/login", async (req, res) => {
+    const { username, password } = req.body;
+
+    // sanity check
+    const user = users.find((u) => u.username === username);
+
+    // check if undefined
+    if (!user) {
+        return res.status(401).json({ error: "invalid credentials user" });
+    }
+
+    // check hashed password
+    const match = await bcrypt.compare(password, user.passwordHash);
+
+    if (!match) {
+        return res.status(401).json({ error: "invalid credentials pass" });
+    }
+
+    // issue an access token
+    const token = jwt.sign({ username: user.username, taco: "toast" }, JWT_SECRET, { expiresIn: "1h" });
+
+    res.json({ token });
+});
+
+// guard
+function requireAuth(req, res, next) {
+    const header = req.headers.authorization; // "Bearer <TOKEN>"
+    const token = header && header.split(" ")[1]; // just the token
+
+    // did we get a token
+    if (!token) {
+        res.status(401).json({ error: "no token" });
+    }
+
+    // validate the token
+    try {
+        const payload = jwt.verify(token, JWT_SECRET); // throws if invalid/expired
+        req.user = payload;
+        next();
+    } catch {
+        res.status(401).json({ error: "invalid or expired token" });
+    }
+}
+
+// protected endpoint
+app.get("/profile", requireAuth, (req, res) => {
+    res.json({ message: `Hello ${req.user.username}, you are authenticated` });
+});
+
 app.listen(3000, () => console.log("Running on http://localhost:3000"));
